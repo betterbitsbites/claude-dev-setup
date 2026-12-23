@@ -196,6 +196,22 @@ Hinweise: Handy und PC müssen im selben Subnetz/VLAN sein (sonst Avahi-Reflecto
 
 **Warum:** Regeln, Skills und Testlauf sollen nicht an Claude Code hängen. Beim Wechsel auf ein anderes Tool wird dann nur der kleine Tool-Teil neu gemacht, nicht das ganze Regelwerk.
 
+### Gründe
+
+Anstoß und Methodik stammen aus dem Artikel [„DeClaude Engineering“ von Arcos](https://x.com/0xarcos/status/2135360121236582854) (22.12.2026). Sein Kern: Das Modell ist gemietet, das Drumherum (*Harness*: Regeln, Skills, Tools, Prüfungen) gehört einem selbst. Es geht nicht darum, Claude abzuschaffen, sondern jederzeit wechseln zu können.
+
+- **Anbieter ändern Modelle kurzfristig.** Seit Opus 5.6 (21.12.2026) blockt Anthropic Forschung am LLM-Vortraining und gibt solche Anfragen an ein älteres Modell weiter ([Ankündigung](https://www.anthropic.com/news/expanding-safeguards-ai-research)). Die Projekte hier betrifft das nicht. Es zeigt aber, dass sich ein Modell ändern kann, ohne dass man es selbst entscheidet.
+- **Das Harness beeinflusst das Ergebnis.** In einem Vergleich von 20 Harnesses mit 6 offenen Modellen lagen bei gleichem Modell laut Artikel 10 bis 36 Punkte zwischen dem besten und dem schlechtesten. Einschränkung: Sechs Harnesses teilen sich den ersten Platz, und viele große Abstände gehen auf bekannte Unverträglichkeiten zurück ([Auswertung](https://s5labs.io/resources/insights/harness-leaderboard-coding-agents-open-models/)). Ein schlechtes Harness schadet also, unter den guten entscheidet eher, wie leicht man wieder wegkommt.
+- **Der Preis pro Token sagt wenig über die Kosten pro Aufgabe**, weil Modelle unterschiedlich viele Tokens verbrauchen. Vergleichen lässt sich das nur mit eigenen Aufgaben, und dafür muss das Repo in beiden Tools laufen.
+
+### Methodik
+
+1. **Eine Quelle:** Regeln, Skills und Prüfung gibt es je einmal in neutraler Form.
+2. **Tool-Dateien erzeugen,** nie von Hand ändern. Ein neues Tool ist dann nur ein weiterer Schritt in `sync.py`.
+3. **Regeln kurz halten und begründen.** Weglassen, was der Agent im Code selbst sieht.
+4. **„Fertig“ ist ein Exit-Code,** kein Satz des Agenten. Nach drei Fehlschlägen übernimmt ein Mensch.
+5. **Vor einem Wechsel testen:** fünf eigene, schon erledigte Aufgaben in beiden Tools lösen lassen, jede dreimal, weil ein einzelner Lauf viel Zufall enthält. Notieren: bestanden, Dauer, Kosten, nachgebesserte Zeilen.
+
 ### Aufbau pro Repo
 
 | Datei | Zweck | Warum so |
@@ -249,7 +265,14 @@ Der Hook startet `gate.py`, sobald Claude fertig sein will. Bei Exit-Code 2 arbe
 
 - Mit `/hooks` prüfen, ob er geladen ist ([Doku](https://code.claude.com/docs/en/hooks)).
 - Vor dem Einschalten `python3 harness/gate.py` einmal von Hand ausführen, weil der Agent sonst an Fehlern hängen bleibt, die schon vorher da waren.
-- Andere Tools rufen dasselbe Skript über ihren eigenen Mechanismus auf.
+
+### Stand für Codex und OpenCode
+
+- **Codex** liest `AGENTS.md` und `.agents/skills/` direkt. Auch dort heißt Exit-Code 2 im Stop-Hook „weiterarbeiten“ (`.codex/hooks.json`, neue Hooks erst mit `/hooks` freigeben).
+- **Noch offen:** Bei Exit-Code 0 erwartet Codex JSON auf stdout, `gate.py` gibt dort aber eine Klartext-Meldung aus. Als Codex-Hook muss das Skript erst angepasst werden, von Hand läuft es überall.
+- **Noch offen:** `sync.py` erzeugt bisher nur die Claude-Dateien. Hook-Dateien und MCP-Server werden nicht erzeugt.
+- **Größe:** Laut Artikel liest Codex höchstens 32 KiB Regeln, der Rest fällt ohne Meldung weg. Die längste `AGENTS.md` hier hat rund 24 KB.
+- **OpenCode** liest `AGENTS.md` und die Skills laut Artikel ebenfalls, hat aber ein eigenes Hook-System.
 
 ### Umstellung am 23.12.2026
 
