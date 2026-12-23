@@ -221,12 +221,12 @@ Anstoß und Methodik stammen aus dem Artikel [„DeClaude Engineering“ von Arc
 | `.agents/skills/<name>/SKILL.md` | Skills im offenen [Agent-Skills-Format](https://agentskills.io/specification) | nur Felder, die nicht an ein einzelnes Tool gebunden sind |
 | `harness/gate.json` | Liste der Prüfungen (Tests, Linter) | das Einzige am Harness, was sich pro Repo unterscheidet |
 | `harness/gate.py` | führt die Prüfungen aus | „Fertig“ heißt: Prüfungen bestanden, nicht: der Agent sagt es |
-| `harness/sync.py` | erzeugt `CLAUDE.md` und `.claude/skills/` aus den neutralen Dateien | eine Quelle; für ein weiteres Tool kommt hier ein Schritt dazu |
+| `harness/sync.py` | erzeugt `CLAUDE.md`, `.claude/skills/` und die Stop-Hooks für Claude Code und Codex | eine Quelle; für ein weiteres Tool kommt hier ein Schritt dazu |
 
 Regeln und Skills nur in den neutralen Dateien ändern, danach:
 
 ```bash
-python3 harness/sync.py           # Claude-Dateien neu erzeugen
+python3 harness/sync.py           # Tool-Dateien neu erzeugen
 python3 harness/sync.py --check   # nur prüfen, ob sie aktuell sind
 python3 harness/gate.py           # Prüfungen ausführen (--force: auch ohne Änderung)
 ```
@@ -237,40 +237,26 @@ python3 harness/gate.py           # Prüfungen ausführen (--force: auch ohne Ä
 |---|---|
 | 0 | bestanden, oder seit dem letzten Bestehen unverändert (dann wird nicht neu getestet, sonst liefe die Suite nach jeder Antwort) |
 | 2 | fehlgeschlagen, Meldung auf stderr; der Agent soll nachbessern |
-| 1 | ein Mensch muss ran: dritter Fehlschlag in Folge (`harness/FAILED` wird angelegt) oder ein Werkzeug fehlt |
+| 1 | ein Mensch muss ran: dritter Fehlschlag in Folge (`harness/FAILED` wird angelegt) oder ein Werkzeug fehlt (zählt nicht als Versuch) |
 
-Der dritte Fehlschlag endet absichtlich nicht mit 2, weil der Agent sonst nie aufhören dürfte. `harness/FAILED` verschwindet beim nächsten Bestehen; von Hand löschen gibt drei neue Versuche. Die ganze Ausgabe steht in `harness/last.log`.
+Der dritte Fehlschlag endet absichtlich nicht mit 2, weil der Agent sonst nie aufhören dürfte. `harness/FAILED` verschwindet beim nächsten Bestehen; von Hand löschen gibt drei neue Versuche. Die ganze Ausgabe steht in `harness/last.log`. Auf stdout steht immer nur `{}`, weil Codex vom Stop-Hook nur JSON annimmt; alle Meldungen gehen auf stderr.
 
-### Stop-Hook in Claude Code
+### Stop-Hook
 
-Der Hook startet `gate.py`, sobald Claude fertig sein will. Bei Exit-Code 2 arbeitet Claude mit der Fehlermeldung weiter. In `.claude/settings.json` des Repos:
+Der Hook startet `gate.py`, sobald der Agent fertig sein will. Bei Exit-Code 2 arbeitet er mit der Fehlermeldung weiter. `sync.py` trägt ihn ein und lässt alle anderen Einstellungen in den Dateien stehen:
 
-```json
-{
-  "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/harness/gate.py",
-            "timeout": 600
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+| Tool | Datei | Danach |
+|---|---|---|
+| Claude Code | `.claude/settings.json` | mit `/hooks` prüfen, ob er geladen ist ([Doku](https://code.claude.com/docs/en/hooks)) |
+| Codex | `.codex/hooks.json` | mit `/hooks` freigeben, vorher läuft er nicht ([Doku](https://learn.chatgpt.com/docs/hooks.md)) |
 
-- Mit `/hooks` prüfen, ob er geladen ist ([Doku](https://code.claude.com/docs/en/hooks)).
-- Vor dem Einschalten `python3 harness/gate.py` einmal von Hand ausführen, weil der Agent sonst an Fehlern hängen bleibt, die schon vorher da waren.
+Vor der ersten Sitzung `python3 harness/gate.py` einmal von Hand ausführen, weil der Agent sonst an Fehlern hängen bleibt, die schon vorher da waren.
 
 ### Stand für Codex und OpenCode
 
-- **Codex** liest `AGENTS.md` und `.agents/skills/` direkt. Auch dort heißt Exit-Code 2 im Stop-Hook „weiterarbeiten“ (`.codex/hooks.json`, neue Hooks erst mit `/hooks` freigeben).
-- **Noch offen:** Bei Exit-Code 0 erwartet Codex JSON auf stdout, `gate.py` gibt dort aber eine Klartext-Meldung aus. Als Codex-Hook muss das Skript erst angepasst werden, von Hand läuft es überall.
-- **Noch offen:** `sync.py` erzeugt bisher nur die Claude-Dateien. Hook-Dateien und MCP-Server werden nicht erzeugt.
+- **Codex** liest `AGENTS.md` und `.agents/skills/` direkt, dazu kommt der erzeugte Stop-Hook. Das Format folgt der Doku, in Codex selbst ist es noch nicht ausprobiert.
+- **MCP-Server** überträgt `sync.py` nicht, weil keins der Repos welche konfiguriert.
+- **Noch offen:** `gate.py` und `sync.py --check` laufen nicht automatisch auf GitHub. Sinnvoll wäre das, weil der Agent nach drei Fehlschlägen trotzdem aufhören darf.
 - **Größe:** Laut Artikel liest Codex höchstens 32 KiB Regeln, der Rest fällt ohne Meldung weg. Die längste `AGENTS.md` hier hat rund 24 KB.
 - **OpenCode** liest `AGENTS.md` und die Skills laut Artikel ebenfalls, hat aber ein eigenes Hook-System.
 
